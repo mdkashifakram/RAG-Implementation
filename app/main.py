@@ -1,3 +1,4 @@
+
 from pathlib import Path
 from pypdf import PdfReader
 
@@ -7,24 +8,87 @@ def read_pdf(file_path):
     pdf_path = Path(file_path)
 
     if not pdf_path.exists():
-        print("PDF file not found!")
-        return
+        raise FileNotFoundError("PDF file not found")
 
     reader = PdfReader(pdf_path)
 
-    print(f"Total pages: {len(reader.pages)}")
+    extracted_pages = []
 
     for page_number, page in enumerate(reader.pages, start=1):
 
-        text = page.extract_text()
+        text = page.extract_text() or ""
 
-        print(f"\n--- Page {page_number} ---")
+        extracted_pages.append({
+            "page_number": page_number,
+            "content": text
+        })
 
-        print(text if text else "No extractable text found.")
+    return extracted_pages
+
+
+def search_pages(pages, keyword):
+
+    matching_pages = []
+
+    for page in pages:
+
+        if keyword.lower() in page["content"].lower():
+
+            matching_pages.append(page)
+
+    return matching_pages
+
+
+def rank_pages(pages, query):
+
+    ranked_pages = []
+
+    query_lower = query.lower()
+    query_words = query_lower.split()
+
+    for page in pages:
+
+        content = page["content"].lower()
+
+        score = 0
+
+        # Exact phrase match
+        if query_lower in content:
+            score += 10
+
+        # Individual word frequency
+        for word in query_words:
+            score += content.count(word)
+
+        # Both query words present
+        if all(word in content for word in query_words):
+            score += 5
+
+        if score > 0:
+            ranked_pages.append({
+                "page_number": page["page_number"],
+                "content": page["content"],
+                "score": score
+            })
+
+    ranked_pages.sort(
+        key=lambda page: page["score"],
+        reverse=True
+    )
+
+    return ranked_pages
+
 
 
 if __name__ == "__main__":
 
-    file_path = "documents/sample.pdf"
+    pages = read_pdf("documents/sample.pdf")
 
-    read_pdf(file_path)
+    results = rank_pages(pages, "Accenture Base Location")
+
+    for result in results:
+        print(
+            f"\nPage: {result['page_number']} "
+            f"| Score: {result['score']}"
+        )
+        print(result["content"])
