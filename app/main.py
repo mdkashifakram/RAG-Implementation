@@ -3,6 +3,63 @@ from pathlib import Path
 from pypdf import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+from sentence_transformers import SentenceTransformer
+
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+
+def ingest_pages(pages):
+    documents = [page["content"] for page in pages]
+
+    embeddings = model.encode(documents)
+
+    knowledge_base = []
+
+    for index, page in enumerate(pages):
+        knowledge_base.append({
+            "page_number": page["page_number"],
+            "content": page["content"],
+            "embedding": embeddings[index]
+        })
+
+    return knowledge_base
+
+
+
+
+
+def semantic_search(knowledge_base, query, threshold=0.40):
+    query_embedding = model.encode([query])
+
+    document_embeddings = [
+        item["embedding"] for item in knowledge_base
+    ]
+
+    scores = cosine_similarity(
+        query_embedding,
+        document_embeddings
+    ).flatten()
+
+    results = []
+
+    for index, score in enumerate(scores):
+        if score >= threshold:
+            results.append({
+                "page_number": knowledge_base[index]["page_number"],
+                "content": knowledge_base[index]["content"],
+                "score": round(float(score), 4)
+            })
+
+    results.sort(
+        key=lambda item: item["score"],
+        reverse=True
+    )
+
+    return results
+
+
+
+
 
 def read_pdf(file_path):
 
@@ -120,18 +177,23 @@ def search_pages_tfidf(pages, query):
     return ranked_pages
 
 
-if __name__ == "__main__":
 
+if __name__ == "__main__":
     pages = read_pdf("documents/sample1.pdf")
 
-    results = search_pages_tfidf(
-        pages,
-        "Accenture Base Location"
-    )
+    knowledge_base = ingest_pages(pages)
 
-    for result in results:
-        print(
-            f"\nPage: {result['page_number']} "
-            f"| Similarity: {result['score']}"
-        )
-        print(result["content"])
+    print(f"Indexed {len(knowledge_base)} pages.")
+
+    query = input("\nAsk an engineering question: ")
+
+    results = semantic_search(knowledge_base, query)
+
+    if not results:
+        print("\nI couldn't find sufficiently relevant information "
+            "in the uploaded document.")
+    else:
+        for result in results[:3]:
+            print(f"\nPage: {result['page_number']}")
+            print(f"Similarity: {result['score']}")
+            print(result["content"][:500])
