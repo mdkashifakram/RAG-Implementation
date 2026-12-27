@@ -1,7 +1,8 @@
 
 from pathlib import Path
 from pypdf import PdfReader
-
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 def read_pdf(file_path):
 
@@ -79,16 +80,58 @@ def rank_pages(pages, query):
     return ranked_pages
 
 
+def search_pages_tfidf(pages, query):
+
+    # Extract page contents to create our document collection
+    documents = [page["content"] for page in pages]
+
+    # Create TF-IDF vectorizer
+    vectorizer = TfidfVectorizer()
+
+    # Convert all pages into TF-IDF vectors
+    tfidf_matrix = vectorizer.fit_transform(documents)
+
+    # Convert the user's query into a TF-IDF vector
+    query_vector = vectorizer.transform([query])
+
+    # Calculate similarity between query and every page
+    similarities = cosine_similarity(
+        query_vector,
+        tfidf_matrix
+    ).flatten()
+
+    ranked_pages = []
+
+    for index, score in enumerate(similarities):
+
+        if score > 0:
+            ranked_pages.append({
+                "page_number": pages[index]["page_number"],
+                "content": pages[index]["content"],
+                "score": round(float(score), 4)
+            })
+
+    # Highest similarity first
+    ranked_pages.sort(
+        key=lambda page: page["score"],
+        reverse=True
+    )
+
+    return ranked_pages
+
 
 if __name__ == "__main__":
 
-    pages = read_pdf("documents/sample.pdf")
+    pages = read_pdf("documents/sample1.pdf")
 
-    results = rank_pages(pages, "Accenture Base Location")
+    results = search_pages_tfidf(
+        pages,
+        "Accenture Base Location"
+    )
 
     for result in results:
         print(
             f"\nPage: {result['page_number']} "
-            f"| Score: {result['score']}"
+            f"| Similarity: {result['score']}"
         )
         print(result["content"])
