@@ -7,20 +7,50 @@ from sentence_transformers import SentenceTransformer
 
 model = SentenceTransformer("all-MiniLM-L6-v2")
 
+def split_into_chunks(text, chunk_size=100, overlap=20):
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("Overlap must be >= 0 and smaller than chunk_size")
+
+    words = text.split()
+    chunks = []
+
+    start = 0
+
+    while start < len(words):
+        end = start + chunk_size
+        chunk = words[start:end]
+
+        chunks.append(" ".join(chunk))
+
+        start += chunk_size - overlap
+
+    return chunks
+
 
 def ingest_pages(pages):
-    documents = [page["content"] for page in pages]
+    knowledge_base = []
+
+    for page in pages:
+        chunks = split_into_chunks(
+            page["content"],
+            chunk_size=100,
+            overlap=20
+        )
+
+        for chunk in chunks:
+            knowledge_base.append({
+                "page_number": page["page_number"],
+                "content": chunk
+            })
+
+    documents = [
+        item["content"] for item in knowledge_base
+    ]
 
     embeddings = model.encode(documents)
 
-    knowledge_base = []
-
-    for index, page in enumerate(pages):
-        knowledge_base.append({
-            "page_number": page["page_number"],
-            "content": page["content"],
-            "embedding": embeddings[index]
-        })
+    for index, item in enumerate(knowledge_base):
+        item["embedding"] = embeddings[index]
 
     return knowledge_base
 
